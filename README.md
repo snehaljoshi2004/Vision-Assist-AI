@@ -1,82 +1,110 @@
-# Vision Assist AI System
-A real-time assistive computer vision system designed to support visually impaired users through object detection, distance estimation, stair detection, and audio-based warnings using a single camera.
-The system focuses on accessibility and safety by converting visual information into meaningful speech feedback while maintaining modular and extensible system design.
+# VisionAid: Real-Time Assistance for Visually Impaired People
 
----
-## Overview
-Vision Assist AI provides real-time environmental awareness by detecting objects, estimating their distance from the user, and issuing proximity-based audio warnings. The system supports multiple operating modes and is designed for indoor and outdoor navigation assistance.The project uses deep learning–based object detection models and runs entirely on the user’s device, enabling low-latency responses without relying on cloud-based inference.
+A real-time assistant that uses a single webcam to help visually impaired people move around safely. It detects objects, estimates how far away they are, counts stairs from a depth map, and speaks warnings when something is close. Everything runs on the user's own computer, without internet after the first start.
 
----
+Built as a B.Tech seminar project at IITRAM Ahmedabad by Snehal Joshi and Anjali Singh, under Dr. Prasun Chandra Tripathi. It builds on the paper *AI-SenseVision: A Low-Cost Artificial-Intelligence-Based Robust and Real-Time Assistance for Visually Impaired People* (IEEE Transactions on Human-Machine Systems, 2024), with these changes:
+
+| Part | AI-SenseVision paper | This project |
+|---|---|---|
+| Object detection | YOLOv3 | YOLO11n |
+| Depth | Ultrasonic sensor | MiDaS depth estimation from the camera image |
+| Stair detection | RGB-D camera | Depth map from a normal webcam |
+| Hardware | Camera and sensors | A single webcam |
+
+### Results of the AI-SenseVision paper (the starting point)
+
+The paper's YOLOv3 system, which this project upgrades, reported these results on COCO plus 15 extra classes:
+
+| Model | mAP (threshold 0.3) | mAR (threshold 0.3) | F1 (threshold 0.3) |
+|---|---|---|---|
+| RetinaNet | 75.73% | 76.84% | 76.28% |
+| MobileNet | 76.39% | 77.06% | 76.72% |
+| Faster R-CNN | 78.36% | 78.23% | 78.29% |
+| SSD | 80.32% | 79.41% | 79.86% |
+| **AI-SenseVision (YOLOv3)** | **83.44%** | **84.52%** | **83.97%** |
+
+The paper reports 0.3 s per frame for detection and 0.4 s to speak the result. This project replaces YOLOv3 with YOLO11n, which reaches 39.5 mAP50-95 on COCO with only 2.6M parameters and 56 ms per image on a CPU (Ultralytics' published figures).
+
 ## Features
 
-- Real-time object detection using YOLO
-- Two operational modes:
-  - **Custom Detection Mode**
-    - Detects stairs and pen
-    - Supports stair counting
-    - Distance estimation for detected objects
-  - **Assistive Mode (COCO)**
-    - Detects common everyday objects (COCO classes)
-    - Distance estimation and proximity warnings
-- Monocular distance estimation using a single webcam
-- Audio feedback using offline text-to-speech
-- Proximity-based warnings for nearby objects
-- Modular and extensible architecture
+- **Two modes**, chosen at start:
+  - **Assistive mode**: detects the 80 everyday object classes of the COCO dataset (people, cars, chairs, bottles...)
+  - **Custom mode**: a YOLO11n model fine-tuned to also detect **stairs** and **pens**
+- **Distance estimation from one camera**: the camera's focal length is calibrated once from an object of known size (a bottle at 1 m); after that, the distance to each object is estimated from its height in the image
+- **Depth estimation** with MiDaS (small), which predicts how far every pixel is from a single image
+- **Stair counting**: edges are found in the depth map and horizontal lines are counted as steps
+- **Spoken warnings** with offline text-to-speech (pyttsx3), at most once every 2 seconds so the user isn't flooded
+- Runs on an NVIDIA GPU when available, otherwise on the CPU
 
----
-## Technology Used
-- **Programming Language**: Python
-- **Deep Learning Framework**: PyTorch
-- **Object Detection**: Ultralytics YOLO
-- **Computer Vision**: OpenCV
-- **Numerical Computing**: NumPy
-- **Text-to-Speech**: pyttsx3 (offline)
-- **Hardware**: Single monocular webcam
+## How it works
 
----
-## Dataset link
-- COCO dataset reference:
-  https://cocodataset.org/
-- Pen Detection dataset refrence:
-  https://universe.roboflow.com/dddd-aitpc/pen-kkqzs
-- Staircase Detection dataset reference:
-  https://universe.roboflow.com/university-7legb/staircase-detection-jnjoz
+```
+Webcam frame
+  → YOLO11n: what is in the frame, and where
+  → distance from the object's height in the image
+  → MiDaS depth map → stair edges → number of steps
+  → spoken warning if an object is close
+```
 
----
+## Model training
+
+- **Base model:** YOLO11n (2.6M parameters), pretrained on COCO
+- **Added classes:** stairs (984 images) and pens (956 images), from Roboflow datasets
+- **Training:** 640 × 640 images, fine-tuned on the merged dataset
+
+## Results
+
+| Stair detection | Pen detection |
+|---|---|
+| <img src="results/staircase_output.png" width="380"/> | <img src="results/pen_output.png" width="380"/> |
+
+| Depth map of stairs (MiDaS) | Person detection with depth |
+|---|---|
+| <img src="results/stair_depth.jpg" width="380"/> | <img src="results/depthmap_person_detection.png" width="380"/> |
+
 ## Installation
-### Prerequisites
-- Python 3.8 or higher
-- pip package manager
-- Webcam (built-in or external)
 
----
-### Setup
-1. Clone the repository:
-   ```bash
-   git clone <repository-url>
-   
-2. Install required dependencies:
-   ```bash
-   pip install -r requirements.txt
-3. Run the application:
-   ```bash
-   python main.py
----
-## Usage   
-- 1. Run the application using python main.py
-- 2. Select the operating mode:
-  - **(1)Custom Detection Mode**
-  - **(2)Assistive Mode** 
-- 3. Allow webcam access
-- 4. Listen to real-time audio feedback and proximity warnings
-- 5. Press q to exit the application
----
-## Supported Input
-- Live webcam feed
-- Indoor and outdoor environments
-- Objects from COCO dataset (Assistive Mode)
-- Custom-trained classes (Custom Mode)
- ---
-## Results & Demonstration
-Sample output images demonstrating detection and distance estimation are provided in the results/ folder.
+Needs Python 3.8 or newer and a webcam.
 
+```bash
+git clone https://github.com/snehaljoshi2004/Vision-Assist-AI.git
+cd Vision-Assist-AI
+pip install -r requirements.txt
+python main.py
+```
+
+The YOLO11n and MiDaS models are downloaded automatically the first time.
+
+## Usage
+
+1. Run `python main.py`.
+2. Choose a mode: `1` for Custom mode (stairs and pens), `2` for Assistive mode (COCO objects).
+3. Allow access to the webcam.
+4. Listen to the spoken warnings. Press `q` to quit.
+
+## Project Structure
+
+```
+Vision-Assist-AI/
+├── main.py                       chooses the mode
+├── src/
+│   ├── modes/                    assistive_mode.py, custom_mode.py
+│   ├── detection/                COCO detection and distance; custom model training
+│   ├── depth/                    MiDaS depth estimation, stair counting
+│   └── audio/                    text-to-speech and warning timing
+├── data/data.yaml                dataset configuration for training
+├── results/                      example outputs
+└── requirements.txt
+```
+
+## Datasets
+
+- COCO: https://cocodataset.org/
+- Stairs: https://universe.roboflow.com/university-7legb/staircase-detection-jnjoz
+- Pens: https://universe.roboflow.com/dddd-aitpc/pen-kkqzs
+
+## Limitations
+
+- Distances are estimates based on typical object sizes, so they are less accurate for objects much larger or smaller than usual.
+- With fewer than 1,000 images each, the added stair and pen classes are detected less reliably than the COCO classes.
+- Stair counting works best when the stairs face the camera.
